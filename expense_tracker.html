@@ -200,6 +200,10 @@ input[type=date]{min-width:0;max-width:100%}
 .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
 .chip.add{border-style:dashed;color:var(--mute)}
 .field{margin-top:14px}
+.upl{margin:0 0 6px}.upl .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%}.upl svg{width:20px;height:20px;flex:none}
+.upl .ustat{margin-top:6px;font-size:13px;color:var(--mute);text-align:center;min-height:0}
+.upl .ustat:empty{display:none}.upl .ustat.err{color:var(--bad)}
+textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg);color:inherit;font:inherit;font-size:14px;line-height:1.45;resize:vertical;min-height:96px}
 .switch{position:relative;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 0;color:var(--ink);font-size:15px;padding:4px 0}
 .switch b{display:block;font-weight:500}
 .switch .sub{display:block}
@@ -348,6 +352,8 @@ input[type=date]{min-width:0;max-width:100%}
 
   <div class="amtbox"><span id="sym">₹</span><input id="amt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" aria-label="Amount"></div>
 
+  <div class="upl"><button class="btn alt" id="eub" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>Upload</button><input id="euf" type="file" accept="image/*" class="vh" tabindex="-1" aria-label="Choose payment screenshot"><div class="ustat" id="eus" role="status"></div></div>
+
   <div class="field" id="catfield">
     <label id="catlabel">Category</label>
     <div class="chips" id="chips" role="group" aria-labelledby="catlabel"></div>
@@ -358,6 +364,7 @@ input[type=date]{min-width:0;max-width:100%}
 
   <div class="field"><label for="date">Date</label><input id="date" type="date"></div>
   <div class="field"><label for="desc">Description</label><input id="desc" placeholder="What was it for?" maxlength="80"></div>
+  <div class="field" id="detf" hidden><label for="det">Payment details</label><textarea id="det" rows="5" maxlength="600"></textarea></div>
 
   <label class="switch" id="reprow"><span><b>Repeat every month</b><span class="sub">Rent, subscriptions, salary</span></span><input id="rep" type="checkbox" role="switch" class="vh"><i></i></label>
 
@@ -417,6 +424,8 @@ input[type=date]{min-width:0;max-width:100%}
   <div class="sh-head"><h2 id="mstitle">Add entry</h2><button class="ib" id="msclose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="sub" id="mswho" style="margin-bottom:8px"></div>
   <div class="amtbox"><span id="msym">₹</span><input id="mamt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" aria-label="Amount"></div>
+
+  <div class="upl"><button class="btn alt" id="mub" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3"/></svg>Upload</button><input id="muf" type="file" accept="image/*" class="vh" tabindex="-1" aria-label="Choose payment screenshot"><div class="ustat" id="mus" role="status"></div></div>
   <div class="field">
     <label id="mcatlabel">Category</label>
     <div class="chips" id="mchips" role="group" aria-labelledby="mcatlabel"></div>
@@ -424,6 +433,7 @@ input[type=date]{min-width:0;max-width:100%}
   </div>
   <div class="field"><label for="mdate">Date</label><input id="mdate" type="date"></div>
   <div class="field"><label for="mdesc">Description</label><input id="mdesc" placeholder="What was it for?" maxlength="80"></div>
+  <div class="field" id="mdetf" hidden><label for="mdet">Payment details</label><textarea id="mdet" rows="5" maxlength="600"></textarea></div>
   <div class="msg" id="mmsg" role="alert"></div>
   <div class="actions"><button class="btn block" id="madd" type="button">Add entry</button><button class="btn danger block" id="mdel" type="button" hidden>Delete entry</button></div>
 </div>
@@ -1095,7 +1105,7 @@ function openMEntry(id){const m=curM();if(!m)return;
   const e=id?m.exp.find(x=>String(x.id)===String(id)):null;mEditId=e?e.id:null;
   $('mstitle').textContent=e?'Edit entry':'Add entry';$('madd').textContent=e?'Save changes':'Add entry';$('mdel').hidden=!e;
   $('mswho').textContent='For '+m.name;$('msym').textContent=S.cur;$('mnewrow').hidden=true;$('mmsg').textContent='';
-  $('mamt').value=e?e.amt:'';$('mdate').value=e?e.date:todayStr();$('mdesc').value=e?(e.desc||''):'';
+  $('mamt').value=e?e.amt:'';$('mdate').value=e?e.date:todayStr();$('mdesc').value=e?(e.desc||''):'';$('mdet').value=e?(e.det||''):'';$('mdetf').hidden=!$('mdet').value;$('mus').textContent='';$('mus').className='ustat';
   mSel=e?e.cat:(m.cats.includes(mSel)?mSel:m.cats[0]);mChips();
   $('scrim').hidden=false;$('msheet').hidden=false;document.body.classList.add('lock');$('msheet').scrollTop=0;$('mamt').focus()}
 function closeM(){$('msheet').hidden=true;$('scrim').hidden=true;document.body.classList.remove('lock');mEditId=null}
@@ -1104,8 +1114,8 @@ function saveMEntry(){const m=curM();if(!m)return;
   if(!(amt>0))return mflash('Enter an amount greater than 0.');
   if(!date)return mflash('Pick a date.');
   if(!mSel||!m.cats.includes(mSel))return mflash('Choose a category.');
-  const desc=$('mdesc').value.trim(),upd=!!mEditId;
-  if(upd)Object.assign(m.exp.find(x=>x.id===mEditId),{amt,date,cat:mSel,desc});else m.exp.push({id:Date.now(),amt,date,cat:mSel,desc});
+  const desc=$('mdesc').value.trim(),det=$('mdet').value.trim(),upd=!!mEditId;
+  if(upd)Object.assign(m.exp.find(x=>x.id===mEditId),{amt,date,cat:mSel,desc,det});else m.exp.push({id:Date.now(),amt,date,cat:mSel,desc,det});
   save();closeM();ym=date.slice(0,7);render();toast(upd?'Changes saved':'Entry added')}
 $('madd').onclick=saveMEntry;$('mamt').onkeydown=$('mdesc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();saveMEntry()}};
 $('mdel').onclick=()=>{const m=curM(),x=m&&m.exp.find(y=>y.id===mEditId);if(!x)return;
@@ -1197,6 +1207,134 @@ $('next').onclick=()=>{ym=shift(ym,1);render()};
 $('now').onclick=()=>{ym=todayStr().slice(0,7);render()};
 $('q').oninput=render;$('fcat').onchange=render;
 $('from').value=todayStr().slice(0,7)+'-01';$('to').value=todayStr();
+
+/* ---------- upload payment screenshot (image to text) ---------- */
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function loadTess(){return window.Tesseract?Promise.resolve():new Promise((res,rej)=>{const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';t.onload=res;t.onerror=()=>rej(new Error('offline'));document.head.appendChild(t)})}
+function prepImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const W=im.naturalWidth,H=im.naturalHeight,k=Math.min(2,Math.max(0.6,1800/Math.max(W,H)));
+    const c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(H*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+    const d=x.getImageData(0,0,c.width,c.height),a=d.data;let sum=0;
+    for(let i=0;i<a.length;i+=4){const g=.299*a[i]+.587*a[i+1]+.114*a[i+2];a[i]=a[i+1]=a[i+2]=g;sum+=g}
+    if(sum/(a.length/4)<110){for(let i=0;i<a.length;i+=4){a[i]=a[i+1]=a[i+2]=255-a[i]}} /* dark theme screenshots: invert */
+    x.putImageData(d,0,0);URL.revokeObjectURL(u);res(c)};
+  im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('bad'))};im.src=u})}
+async function ocr(file,prog){await loadTess();const c=await prepImg(file);
+  const r=await Tesseract.recognize(c,'eng',{logger:m=>{if(m.status==='recognizing text')prog(Math.round(m.progress*100))}});return r.data.text}
+function parsePay(text){
+  const L=text.split(/\r?\n/).map(l=>l.replace(/[|]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
+  const out={type:'exp'},used=new Set();
+  const T=L.join('\n');
+  if(/\b(received from|money received|credited to|you received|payment received)\b/i.test(T)&&!/\bpaid to\b/i.test(T))out.type='inc';
+  /* amount */
+  let amt=null,ai=-1;
+  for(let i=0;i<L.length&&amt===null;i++){const m=L[i].match(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i);
+    if(m&&!/balance|won|get up|coin|1,000|100\s*=/i.test(L[i])){amt=parseFloat(m[1].replace(/,/g,''));ai=i}}
+  if(amt===null)for(let i=0;i<L.length;i++){
+    const m=L[i].match(/^\S{0,2}\s?(\d[\d,]{0,8}(?:\.\d{1,2})?)\s?\S{0,2}$/);
+    if(m&&!/@/.test(L[i])&&(L[i-1]&&/success|paid|sent|amount|transfer/i.test(L[i-1])||L[i-1]&&/@/.test(L[i-1])||/^[^\w\s]\s?\d/.test(L[i]))){amt=parseFloat(m[1].replace(/,/g,''));ai=i;break}}
+  if(amt!==null&&amt>0)out.amt=amt;
+  if(ai>=0)used.add(ai);
+  /* date + time */
+  let date=null,time='';
+  const mn=T.match(/(\d{1,2})(?:st|nd|rd|th)?[\s\-\/]*([A-Za-z]{3})[a-z]*[\s,\-\/]*(\d{4})/),
+        nm=T.match(/([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})/),
+        sl=T.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/),
+        iso=T.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  const ok=(y,m,d)=>y>=2000&&m>=1&&m<=12&&d>=1&&d<=31;
+  if(mn&&MON[mn[2].toLowerCase()]&&ok(+mn[3],MON[mn[2].toLowerCase()],+mn[1]))date=mn[3]+'-'+pad(MON[mn[2].toLowerCase()])+'-'+pad(+mn[1]);
+  else if(nm&&MON[nm[1].toLowerCase()]&&ok(+nm[3],MON[nm[1].toLowerCase()],+nm[2]))date=nm[3]+'-'+pad(MON[nm[1].toLowerCase()])+'-'+pad(+nm[2]);
+  else if(iso&&ok(+iso[1],+iso[2],+iso[3]))date=iso[0];
+  else if(sl&&ok(+sl[3],+sl[2],+sl[1]))date=sl[3]+'-'+pad(+sl[2])+'-'+pad(+sl[1]);
+  if(date&&date>todayStr())date=null;
+  if(date)out.date=date;
+  const tm=T.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp]\.?[Mm]\.?)?/);
+  if(tm){time=tm[1]+':'+tm[2]+(tm[3]?' '+tm[3].replace(/\./g,'').toUpperCase():'')}
+  L.forEach((l,i)=>{if(/\d{1,2}:\d{2}/.test(l)&&/\d{4}/.test(l))used.add(i)});
+  /* upi txn id */
+  let tx='';
+  for(const l of L){const m=l.match(/(?:UPI\s*(?:ref(?:erence)?|txn|transaction)?\s*(?:id|no\.?|number)?|UTR|transaction\s*id|txn\s*id|ref(?:erence)?\s*(?:no\.?|id|number))\s*[:#\-]?\s*([A-Z0-9]{9,24})/i);
+    if(m&&/\d{6}/.test(m[1])){tx=m[1];break}}
+  if(!tx){const m=T.match(/\b(\d{12})\b/);if(m)tx=m[1]}
+  tx=tx.replace(/[OoQ]/g,c=>/\d/.test(tx.replace(/[A-Za-z]/g,''))&&/^[\dOoQ]+$/.test(tx)?'0':c);
+  /* upi id(s) */
+  const ids=[...T.matchAll(/[\w.\-]{2,}@[a-z]{2,}/gi)].map(m=>m[0]).filter(x=>!/\.(com|in)$/i.test(x));
+  /* payee */
+  let to='',from='';
+  for(let i=0;i<L.length;i++){
+    let m=L[i].match(/^(?:paid\s+to|sent\s+to|transferred\s+to|to)\s*[:\-]?\s*(.*)$/i);
+    if(m&&!to){let n=m[1].trim();if(!n&&L[i+1]&&!/@/.test(L[i+1])){n=L[i+1];used.add(i+1)}
+      if(n&&n.length>2&&!/^\d/.test(n)&&!/bank|upi id/i.test(n)){to=n.replace(/\s{2,}/g,' ');used.add(i);continue}}
+    m=L[i].match(/^(?:from|received\s+from|paid\s+by)\s*[:\-]?\s*(.*)$/i);
+    if(m&&!from){let n=m[1].trim();if(!n&&L[i+1]){n=L[i+1];used.add(i+1)}if(n&&n.length>2&&!/bank/i.test(n)){from=n;used.add(i)}}
+  }
+  /* bank */
+  let bank='';
+  for(let i=0;i<L.length;i++){
+    if(/(bank|hdfc|icici|sbi|axis|kotak|canara|baroda|pnb|idfc|yes\s*bank|indusind|federal|paytm\s*payments|union|post\s*payments)/i.test(L[i])&&!/check balance|debited from$|credited to$|upi\s*id/i.test(L[i])&&L[i].length<60){
+      bank=L[i].replace(/^(?:debited from|credited to|from|to)\s*[:\-]?\s*/i,'').replace(/[^\w\s\-–.&()]/g,'').trim();used.add(i);break}}
+  /* note: what for */
+  let note='';
+  for(let i=0;i<L.length;i++){const m=L[i].match(/^(?:notes?|message|remarks?|description|comments?|for|paid for)\s*[:\-]\s*(.+)$/i);
+    if(m){note=m[1].trim();used.add(i);break}}
+  if(!note&&ai>=0){
+    for(let i=ai+1;i<Math.min(L.length,ai+4);i++){const l=L[i];
+      if(used.has(i))continue;
+      if(l.length>=2&&l.length<=40&&!/@|\d{4}|bank|upi|success|split|pay|share|check|view|debited|coin|won|help|paid|navi|google|phonepe|paytm/i.test(l)&&/[A-Za-z]/.test(l)){note=l;break}}}
+  note=note.replace(/[^\w\s&',.\-/()]/g,'').trim();
+  if(to)to=to.replace(/[^\w\s.&'\-]/g,'').trim();
+  if(out.type==='inc'&&!from&&to){from=to;to=''}
+  const who=out.type==='inc'?from:to;
+  out.who=who;out.note=note;out.bank=bank;out.tx=tx;out.time=time;out.uid=ids[0]||'';out.from=from;out.to=to;
+  /* category guess */
+  const hay=(note+' '+who).toLowerCase(),CM=[
+    ['Food',/food|restaurant|hotel|biryani|cafe|caf|bakery|tea|chai|juice|swiggy|zomato|pizza|burger|dhaba|mess|house/],
+    ['Groceries',/grocer|kirana|mart|supermarket|vegetable|fruit|milk|bigbasket|blinkit|zepto|dmart/],
+    ['Travelling',/uber|ola|rapido|metro|bus|fuel|petrol|diesel|auto|cab|train|irctc|redbus|toll/],
+    ['Health',/pharma|medical|medicine|hospital|clinic|doctor|lab|diagnostic|apollo/],
+    ['Bills',/electric|recharge|bill|jio|airtel|vodafone|broadband|gas|water|dth|insurance|rent/],
+    ['Education',/school|college|tuition|book|xerox|print|stationer|fees|course/],
+    ['Clothes',/cloth|garment|textile|fashion|tailor|shoe|myntra/],
+    ['Entertainment',/movie|cinema|pvr|netflix|game|hotstar|spotify/]];
+  for(const [c,re] of CM)if(re.test(hay)){out.cat=c;break}
+  return out}
+function detText(o){const r=[];
+  if(o.to)r.push('Paid to: '+o.to);if(o.from)r.push((o.type==='inc'?'Received from: ':'Paid from: ')+o.from);
+  if(o.uid)r.push('UPI ID: '+o.uid);if(o.bank)r.push('Bank: '+o.bank);
+  if(o.date)r.push('Date: '+dshort(o.date)+' '+o.date.slice(0,4)+(o.time?', '+o.time:''));
+  if(o.tx)r.push('UPI txn ID: '+o.tx);
+  return r.join('\n')}
+function setupUpload(pre,apply){
+  const b=$(pre+'ub'),f=$(pre+'uf'),st=$(pre+'us');
+  const say=(t,err)=>{st.textContent=t;st.className='ustat'+(err?' err':'')};
+  b.onclick=()=>{f.value='';f.click()};
+  f.onchange=async()=>{const file=f.files&&f.files[0];if(!file)return;
+    b.disabled=true;say('Loading reader…');
+    try{const text=await ocr(file,p=>say('Reading screenshot… '+p+'%'));
+      const o=parsePay(text);
+      if(!o.amt&&!o.who&&!o.tx&&!o.date){say('Could not read details from this image. Try a clearer screenshot.',true)}
+      else{apply(o);say('Filled in from screenshot. Please check before saving.')}
+    }catch(e){say(e&&e.message==='offline'?'Needs internet the first time to load the reader.':'Could not read this image.',true)}
+    b.disabled=false;f.value=''};
+}
+setupUpload('e',o=>{
+  if(o.type==='inc'||o.type==='exp')setType(o.type);
+  if(o.amt)$('amt').value=o.amt;
+  if(o.date)$('date').value=o.date;
+  if(o.cat&&curType!=='inc'&&S.cats.includes(o.cat))pickCat(o.cat);
+  const d=[o.note,o.who].filter(Boolean).join(' - ').slice(0,80);
+  if(d)$('desc').value=d;
+  const dt=detText(o);if(dt){$('det').value=dt;$('detf').hidden=false}
+});
+setupUpload('m',o=>{
+  const m=curM();if(!m)return;
+  if(o.amt)$('mamt').value=o.amt;
+  if(o.date)$('mdate').value=o.date;
+  if(o.cat&&m.cats.includes(o.cat)){mSel=o.cat;mChips()}
+  const d=[o.note,o.who].filter(Boolean).join(' - ').slice(0,80);
+  if(d)$('mdesc').value=d;
+  const dt=detText(o);if(dt){$('mdet').value=dt;$('mdetf').hidden=false}
+});
 applyRec();fillCats();go('over');checkLimits();loanAlerts();drawAcct();
 </script>
 <script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(function(){})</script>
