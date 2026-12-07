@@ -1219,20 +1219,45 @@ function prepImg(file){return new Promise((res,rej)=>{const u=URL.createObjectUR
     if(sum/(a.length/4)<110){for(let i=0;i<a.length;i+=4){a[i]=a[i+1]=a[i+2]=255-a[i]}} /* dark theme screenshots: invert */
     x.putImageData(d,0,0);URL.revokeObjectURL(u);res(c)};
   im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('bad'))};im.src=u})}
+function wordsOf(d){if(d.words&&d.words.length)return d.words;
+  try{return (d.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)))}catch(e){return[]}}
+function pickAmount(ws){
+  const ok=(ws||[]).filter(w=>w&&w.text&&w.bbox&&(w.confidence===undefined||w.confidence>35));
+  if(!ok.length)return null;
+  const hs=ok.map(w=>w.bbox.y1-w.bbox.y0).sort((a,b)=>a-b),med=hs[hs.length>>1]||1;
+  let best=null;
+  for(const w of ok){
+    const t=w.text.replace(/\s/g,''),m=t.match(/^([₹Rs.INR¥€$%&TtZzXxeE]{0,3})(\d{1,3}(?:,\d{2,3})+|\d{1,8})(\.\d{1,2})?$/);
+    if(!m)continue;
+    const h=w.bbox.y1-w.bbox.y0,v=parseFloat((m[2]+(m[3]||'')).replace(/,/g,''));
+    if(!(v>0))continue;
+    if(!m[1]&&!m[3]&&v>=1990&&v<=2100)continue;   /* looks like a year */
+    if(h<med*1.3)continue;                         /* the amount is the big text */
+    if(!best||h>best.h)best={v,h}}
+  return best?best.v:null}
 async function ocr(file,prog){await loadTess();const c=await prepImg(file);
-  const r=await Tesseract.recognize(c,'eng',{logger:m=>{if(m.status==='recognizing text')prog(Math.round(m.progress*100))}});return r.data.text}
-function parsePay(text){
+  const w=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')prog(Math.round(m.progress*100))}});
+  try{
+    const r=await w.recognize(c);let words=wordsOf(r.data),text=r.data.text;
+    if(pickAmount(words)===null){            /* second pass: sparse text mode finds big lone numbers */
+      try{await w.setParameters({tessedit_pageseg_mode:'11'});
+        const r2=await w.recognize(c);words=words.concat(wordsOf(r2.data));text+='\n'+r2.data.text}catch(e){}}
+    return {text,words}
+  }finally{try{await w.terminate()}catch(e){}}}
+function parsePay(text,words){
   const L=text.split(/\r?\n/).map(l=>l.replace(/[|]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
   const out={type:'exp'},used=new Set();
   const T=L.join('\n');
   if(/\b(received from|money received|credited to|you received|payment received)\b/i.test(T)&&!/\bpaid to\b/i.test(T))out.type='inc';
-  /* amount */
+  /* amount: the biggest number on the screen first, then currency-symbol patterns */
   let amt=null,ai=-1;
+  const pa=pickAmount(words);
+  if(pa!==null){amt=pa;const sv=String(pa);ai=L.findIndex(l=>l.replace(/,/g,'').includes(sv))}
   for(let i=0;i<L.length&&amt===null;i++){const m=L[i].match(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i);
     if(m&&!/balance|won|get up|coin|1,000|100\s*=/i.test(L[i])){amt=parseFloat(m[1].replace(/,/g,''));ai=i}}
   if(amt===null)for(let i=0;i<L.length;i++){
     const m=L[i].match(/^\S{0,2}\s?(\d[\d,]{0,8}(?:\.\d{1,2})?)\s?\S{0,2}$/);
-    if(m&&!/@/.test(L[i])&&(L[i-1]&&/success|paid|sent|amount|transfer/i.test(L[i-1])||L[i-1]&&/@/.test(L[i-1])||/^[^\w\s]\s?\d/.test(L[i]))){amt=parseFloat(m[1].replace(/,/g,''));ai=i;break}}
+    if(m&&!/@/.test(L[i])&&(L[i-1]&&/success|paid|sent|amount|transfer|complete/i.test(L[i-1])||L[i-1]&&/@/.test(L[i-1])||/^[^\w\s]\s?\d/.test(L[i]))){amt=parseFloat(m[1].replace(/,/g,''));ai=i;break}}
   if(amt!==null&&amt>0)out.amt=amt;
   if(ai>=0)used.add(ai);
   /* date + time */
@@ -1255,6 +1280,9 @@ function parsePay(text){
   let tx='';
   for(const l of L){const m=l.match(/(?:UPI\s*(?:ref(?:erence)?|txn|transaction)?\s*(?:id|no\.?|number)?|UTR|transaction\s*id|txn\s*id|ref(?:erence)?\s*(?:no\.?|id|number))\s*[:#\-]?\s*([A-Z0-9]{9,24})/i);
     if(m&&/\d{6}/.test(m[1])){tx=m[1];break}}
+  if(!tx)for(let i=0;i<L.length&&!tx;i++){
+    if(/(transaction|txn|utr|reference|ref)\s*(id|no\.?|number)?\s*:?$/i.test(L[i])){
+      for(let k=1;k<=2&&!tx;k++){const n=(L[i+k]||'').replace(/\s/g,'');if(/^[A-Z0-9]{9,24}$/i.test(n)&&/\d{6}/.test(n))tx=n}}}
   if(!tx){const m=T.match(/\b(\d{12})\b/);if(m)tx=m[1]}
   tx=tx.replace(/[OoQ]/g,c=>/\d/.test(tx.replace(/[A-Za-z]/g,''))&&/^[\dOoQ]+$/.test(tx)?'0':c);
   /* upi id(s) */
@@ -1270,7 +1298,10 @@ function parsePay(text){
   }
   /* bank */
   let bank='';
-  for(let i=0;i<L.length;i++){
+  for(let i=0;i<L.length&&!bank;i++){
+    if(/^(debited from|paid from|from account|from|bank account|credited to)\s*:?$/i.test(L[i])&&L[i+1]&&L[i+1].length<60&&/[A-Za-z]/.test(L[i+1])&&!/@/.test(L[i+1])&&/bank|hdfc|icici|sbi|axis|kotak|canara|baroda|pnb|idfc|yes|indusind|federal|union|\d{4}/i.test(L[i+1])){
+      bank=L[i+1].replace(/[^\w\s\-–.&()]/g,'').trim();used.add(i+1)}}
+  for(let i=0;i<L.length&&!bank;i++){
     if(/(bank|hdfc|icici|sbi|axis|kotak|canara|baroda|pnb|idfc|yes\s*bank|indusind|federal|paytm\s*payments|union|post\s*payments)/i.test(L[i])&&!/check balance|debited from$|credited to$|upi\s*id/i.test(L[i])&&L[i].length<60){
       bank=L[i].replace(/^(?:debited from|credited to|from|to)\s*[:\-]?\s*/i,'').replace(/[^\w\s\-–.&()]/g,'').trim();used.add(i);break}}
   /* note: what for */
@@ -1310,10 +1341,10 @@ function setupUpload(pre,apply){
   b.onclick=()=>{f.value='';f.click()};
   f.onchange=async()=>{const file=f.files&&f.files[0];if(!file)return;
     b.disabled=true;say('Loading reader…');
-    try{const text=await ocr(file,p=>say('Reading screenshot… '+p+'%'));
-      const o=parsePay(text);
+    try{const rd=await ocr(file,p=>say('Reading screenshot… '+p+'%'));
+      const o=parsePay(rd.text,rd.words);
       if(!o.amt&&!o.who&&!o.tx&&!o.date){say('Could not read details from this image. Try a clearer screenshot.',true)}
-      else{apply(o);say('Filled in from screenshot. Please check before saving.')}
+      else{apply(o);say(o.amt?'Filled in from screenshot. Please check before saving.':'Filled in, but the amount could not be read. Please type it.',!o.amt)}
     }catch(e){say(e&&e.message==='offline'?'Needs internet the first time to load the reader.':'Could not read this image.',true)}
     b.disabled=false;f.value=''};
 }
