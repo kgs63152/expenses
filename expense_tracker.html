@@ -147,9 +147,9 @@ label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
 
 /* nav + fab */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
-.nav-in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.nav-in{max-width:640px;margin:0 auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 .tab{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 8px;color:var(--mute);font-size:12px;font-weight:500;min-height:58px}
-.tab .ic{position:relative;display:grid;place-items:center;padding:3px 20px;border-radius:99px}
+.tab .ic{position:relative;display:grid;place-items:center;padding:3px 16px;border-radius:99px}
 .tab svg{width:22px;height:22px}
 .tab[aria-current=page]{color:var(--ink);font-weight:700}
 .tab[aria-current=page] .ic{background:var(--bg);color:var(--accent)}
@@ -281,6 +281,9 @@ input[type=date]{min-width:0;max-width:100%}
     <div class="card" id="ldonecard" hidden><h2>Settled</h2><div id="ldone"></div></div>
   </section>
 
+  <!-- Members -->
+  <section id="v-mem" hidden><div id="mroot"></div></section>
+
   <!-- Manage -->
   <section id="v-man" hidden>
     <div class="card">
@@ -327,6 +330,7 @@ input[type=date]{min-width:0;max-width:100%}
   <button class="tab" type="button" data-go="over"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></span>Overview</button>
   <button class="tab" type="button" data-go="ent"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg></span>Entries</button>
   <button class="tab" type="button" data-go="lend"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h12l-3-3M17 17H5l3 3"/></svg><span class="dotb" id="lbadge" hidden></span></span>Lend</button>
+  <button class="tab" type="button" data-go="mem"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3.2 3.2 0 010 5.6M18 14.3c1.8.8 3 2.7 3 5.7"/></svg></span>Members</button>
   <button class="tab" type="button" data-go="man"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg></span>Manage</button>
 </div></nav>
 
@@ -408,6 +412,30 @@ input[type=date]{min-width:0;max-width:100%}
   </div>
 </div>
 
+<div class="sheet" id="msheet" role="dialog" aria-modal="true" aria-labelledby="mstitle" hidden>
+  <div class="grab"></div>
+  <div class="sh-head"><h2 id="mstitle">Add entry</h2><button class="ib" id="msclose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="sub" id="mswho" style="margin-bottom:8px"></div>
+  <div class="amtbox"><span id="msym">₹</span><input id="mamt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0" aria-label="Amount"></div>
+  <div class="field">
+    <label id="mcatlabel">Category</label>
+    <div class="chips" id="mchips" role="group" aria-labelledby="mcatlabel"></div>
+    <div class="inline field" id="mnewrow" hidden><input id="mnewcat" placeholder="e.g. Pocket money, Gifts" maxlength="24" aria-label="New category name"><button class="btn" id="msavecat" type="button">Add</button></div>
+  </div>
+  <div class="field"><label for="mdate">Date</label><input id="mdate" type="date"></div>
+  <div class="field"><label for="mdesc">Description</label><input id="mdesc" placeholder="What was it for?" maxlength="80"></div>
+  <div class="msg" id="mmsg" role="alert"></div>
+  <div class="actions"><button class="btn block" id="madd" type="button">Add entry</button><button class="btn danger block" id="mdel" type="button" hidden>Delete entry</button></div>
+</div>
+
+<div class="sheet" id="nsheet" role="dialog" aria-modal="true" aria-labelledby="nstitle" hidden>
+  <div class="grab"></div>
+  <div class="sh-head"><h2 id="nstitle">Add person</h2><button class="ib" id="nsclose" type="button" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="field"><label for="nname">Name</label><input id="nname" maxlength="30" placeholder="e.g. Mom, Rahul, Uncle Ravi" autocomplete="off"></div>
+  <div class="msg" id="nmsg" role="alert"></div>
+  <div class="actions"><button class="btn block" id="nadd" type="button">Add person</button></div>
+</div>
+
 <script>
 /* ====== GOOGLE SETUP: paste your OAuth Web client ID here (see setup steps) ====== */
 let GOOGLE_CLIENT_ID='966110418042-jkfn7b60fcbj75hi1mqc57k9na40ufpo.apps.googleusercontent.com';try{GOOGLE_CLIENT_ID=localStorage.getItem('et_gcid')||GOOGLE_CLIENT_ID}catch(e){}
@@ -420,7 +448,7 @@ const keyFor=id=>id==='guest'?'expense_tracker_v1':'expense_tracker_v1_'+id;
 let K=keyFor(A.active);
 const COLORS=['#14b8a6','#3b82f6','#f59e0b','#6366f1','#8b5cf6','#06b6d4','#84cc16','#ec4899','#f97316','#64748b','#a855f7','#10b981'];
 const ICONS={Bills:'🧾',Travelling:'🚌',Groceries:'🛒',Food:'🍽️',Health:'💊',House:'🏠',Clothes:'👕',Entertainment:'🎬',Education:'📚',Other:'✨',Income:'💰'};
-const defS=()=>({cats:['Bills','Travelling','Groceries','Food','Health','House','Clothes','Entertainment','Education','Other'],exp:[],budget:0,cur:'₹',catBud:{},rec:[],skip:[],loans:[],alerted:{},loanAlertDay:''});
+const defS=()=>({cats:['Bills','Travelling','Groceries','Food','Health','House','Clothes','Entertainment','Education','Other'],exp:[],budget:0,cur:'₹',catBud:{},rec:[],skip:[],loans:[],alerted:{},loanAlertDay:'',mem:[]});
 let S=defS();
 try{const r=localStorage.getItem(K);if(r)S=Object.assign(S,JSON.parse(r))}catch(e){}
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}schedAuto()};
@@ -447,8 +475,9 @@ const sum=a=>a.reduce((t,e)=>t+e.amt,0);
 
 /* ---------- views ---------- */
 function go(v){
+  if(v==='mem'&&view==='mem')memId=null;
   view=v;
-  ['over','ent','lend','man'].forEach(k=>{$('v-'+k).hidden=k!==v});
+  ['over','ent','lend','mem','man'].forEach(k=>{$('v-'+k).hidden=k!==v});
   document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-current',b.dataset.go===v?'page':'false'));
   if(v==='man')fillBudget();
   window.scrollTo(0,0);
@@ -458,7 +487,7 @@ function fillBudget(){$('budget').value=S.budget||''}
 
 /* swipe left / right to move between Overview, Entries, Lend, Manage */
 (function(){
-  const order=['over','ent','lend','man'];
+  const order=['over','ent','lend','mem','man'];
   let sx=0,sy=0,st=0,ok=false;
   const skip=t=>{
     for(let e=t;e&&e!==document.body;e=e.parentElement){
@@ -486,13 +515,13 @@ function fillBudget(){$('budget').value=S.budget||''}
 
 function render(){
   const isCur=ym===todayStr().slice(0,7);
-  $('title').textContent=view==='man'?'Manage':view==='lend'?'Lend & Borrow':mname(ym);
+  $('title').textContent=view==='man'?'Manage':view==='lend'?'Lend & Borrow':view==='mem'?(curM()?curM().name:'Members'):mname(ym);
   $('mctl').hidden=view==='man'||view==='lend';
-  $('fabt').textContent=view==='lend'?'Add loan':'Add';
+  $('fabt').textContent=view==='lend'?'Add loan':view==='mem'&&!curM()?'Add person':'Add';
   updBadge();
   $('now').hidden=isCur;
   $('cur').value=S.cur;$('sym').textContent=S.cur;
-  if(view==='over')renderOver();else if(view==='ent')renderEnt();else if(view==='lend')renderLend();else recMgr();
+  if(view==='over')renderOver();else if(view==='ent')renderEnt();else if(view==='lend')renderLend();else if(view==='mem')renderMem();else recMgr();
 }
 
 function budColor(p){ /* green -> yellow -> red -> black at 200% */
@@ -945,7 +974,7 @@ $('sdel').onclick=()=>{
   S.exp=S.exp.filter(y=>y.id!==x.id);save();lastFocus=null;closeSheet();render();checkLimits();
   toast('Entry deleted',()=>{S.exp.push(x);if(key)S.skip=S.skip.filter(k=>k!==key);save();render()});
 };
-$('sclose').onclick=closeSheet;$('scrim').onclick=()=>{if(!$('sheet').hidden)closeSheet();if(!$('lsheet').hidden)closeLoan();if(!$('asheet').hidden)closeAcct()};
+$('sclose').onclick=closeSheet;$('scrim').onclick=()=>{if(!$('sheet').hidden)closeSheet();if(!$('lsheet').hidden)closeLoan();if(!$('asheet').hidden)closeAcct();if(!$('msheet').hidden)closeM();if(!$('nsheet').hidden)closeN()};
 $('seg').onclick=e=>{const b=e.target.closest('button');if(b)setType(b.dataset.type)};
 $('sheet').addEventListener('keydown',e=>{
   if(e.key==='Escape'){closeSheet();return}
@@ -955,6 +984,133 @@ $('sheet').addEventListener('keydown',e=>{
   if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}
   else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
 });
+
+/* ---------- members (separate people trackers) ---------- */
+let memId=null,mEditId=null,mSel=null,nMode='add';
+const DEFMC=['Food','Travel','Shopping','Health','Education','Other'];
+const curM=()=>S.mem.find(m=>m.id===memId)||null;
+const mcol=(m,c)=>COLORS[Math.max(0,m.cats.indexOf(c))%COLORS.length];
+const mav=(m,c)=>`<span class="av" style="background:${mcol(m,c)}2e">${ICONS[c]||esc((c.trim().charAt(0)||'?').toUpperCase())}</span>`;
+const pav=i=>`<span class="av" style="background:${COLORS[i%COLORS.length]}33;color:${COLORS[i%COLORS.length]}">${esc((S.mem[i].name.trim().charAt(0)||'?').toUpperCase())}</span>`;
+const mIn=(m,mo)=>m.exp.filter(e=>e.date.startsWith(mo));
+function renderMem(){
+  const m=curM();if(memId&&!m)memId=null;
+  const r=$('mroot');
+  if(!m){
+    const tot=S.mem.reduce((t,x)=>t+sum(mIn(x,ym)),0);
+    r.innerHTML='<div class="card"><h2>People</h2>'+(S.mem.length?S.mem.map((x,i)=>{const l=mIn(x,ym);
+      return `<button class="ent" type="button" data-open="${x.id}">${pav(i)}<div class="grow"><div class="trunc">${esc(x.name)}</div><div class="sub">${l.length} ${l.length===1?'entry':'entries'} in ${esc(mname(ym))}</div></div><span class="amt">${money(sum(l))}</span></button>`}).join('')
+      +`<div class="day"><span>All members, ${esc(mname(ym))}</span><span>${money(tot)}</span></div><button class="btn alt block" type="button" data-addmem="1" style="margin-top:8px">+ Add a person</button>`
+      :'<div class="empty">Track spending for each person separately: family, relatives or friends. This stays apart from your house Overview.<br><button class="btn" type="button" data-addmem="1">Add a person</button></div>')+'</div>';
+    return}
+  const isCur=ym===todayStr().slice(0,7),list=mIn(m,ym),total=sum(list),prev=sum(mIn(m,shift(ym,-1)));
+  const vs=prev?(total>prev?`<span class="up">▲ ${money(total-prev)} more</span>`:total<prev?`<span class="down">▼ ${money(prev-total)} less</span>`:'Same')+' than last month':'<span class="sub">No data for last month yet</span>';
+  let bud='';
+  if(m.budget>0){const p=total/m.budget*100,left=m.budget-total;
+    bud=`<div class="bud"><div class="brow"><span>${money(total)} of ${money(m.budget)}</span><b class="${left<0?'up':'down'}">${left<0?money(-left)+' over':money(left)+' left'}</b></div><div class="btrack"><i style="width:${Math.min(p,100)}%;background:${budColor(p)}" class="bfill${p>=150?' edge':''}"></i></div></div>`}
+  const byCat={};list.forEach(e=>byCat[e.cat]=(byCat[e.cat]||0)+e.amt);
+  const ents=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+  const cats=ents.length?`<div class="ribbon">${ents.map(([c,v])=>`<i title="${esc(c)} ${money(v)}" style="flex:${v};background:${mcol(m,c)}"></i>`).join('')}</div>`+ents.map(([c,v])=>{
+    const b=m.catBud[c],over=b&&v>b;
+    return `<div class="crow">${mav(m,c)}<div class="grow"><div class="cl"><span class="trunc">${esc(c)}</span><span class="amt">${money(v)}${b?' / '+money(b):''}</span></div><div class="meter"><i style="width:${b?Math.min(v/b*100,100):v/ents[0][1]*100}%;background:${b?budColor(v/b*100):mcol(m,c)}"></i></div><div class="sub">${Math.round(v/total*100)}% of spending${over?` <span class="up">&nbsp;${money(v-b)} over budget</span>`:''}</div></div></div>`}).join('')
+    :`<div class="empty">No expenses yet.<br><button class="btn" type="button" data-addm="1">Add first expense</button></div>`;
+  const ms=[5,4,3,2,1,0].map(i=>shift(ym,-i)),vals=ms.map(x=>sum(mIn(m,x))),mx=Math.max(...vals,1);
+  const trend=ms.map((x,i)=>{const mn=new Date(+x.slice(0,4),+x.slice(5)-1,1).toLocaleDateString(undefined,{month:'short'});
+    return `<button class="tcol${x===ym?' cur':''}" type="button" data-mm="${x}" aria-label="${esc(mname(x))}: ${money(vals[i])}"><span>${vals[i]?compact(vals[i]):''}</span><i style="height:${vals[i]/mx*92}px"></i><span>${mn}</span></button>`}).join('');
+  const sorted=list.slice().sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),groups=[];
+  sorted.forEach(e=>{const g=groups[groups.length-1];if(g&&g.d===e.date)g.l.push(e);else groups.push({d:e.date,l:[e]})});
+  const ent=groups.length?groups.map(g=>`<div class="day"><span>${esc(dayLabel(g.d))}</span><span>${money(sum(g.l))}</span></div>`+g.l.map(e=>`<button class="ent" type="button" data-medit="${e.id}" aria-label="Edit ${esc(e.desc||e.cat)}, ${money(e.amt)}">${mav(m,e.cat)}<div class="grow"><div class="trunc">${esc(e.desc||e.cat)}</div>${e.desc?`<div class="sub trunc">${esc(e.cat)}</div>`:''}</div><span class="amt">${money(e.amt)}</span></button>`).join('')).join(''):'<div class="empty">No entries in this month.</div>';
+  const cm=m.cats.map(c=>`<div class="row">${mav(m,c)}<input class="grow" data-mren="${esc(c)}" value="${esc(c)}" aria-label="Rename ${esc(c)}" maxlength="24"><input class="bi" type="number" inputmode="decimal" min="0" data-mbud="${esc(c)}" value="${m.catBud[c]||''}" placeholder="Budget" aria-label="Monthly budget for ${esc(c)}"><button class="x" type="button" data-mdc="${esc(c)}" aria-label="Delete ${esc(c)}">×</button></div>`).join('');
+  r.innerHTML=`<button class="btn alt sm" type="button" data-memback="1" style="margin-bottom:12px">← All people</button>
+  <div class="hero"><div class="sub">Spent ${isCur?'this month':'in '+esc(mname(ym))}</div><div class="big${m.budget>0&&total>m.budget?' over':''}"><span class="cs">${esc(S.cur)}</span>${num(total)}</div><div class="hl">${vs}</div>${bud}</div>
+  <div class="card"><h2>Where it went</h2>${cats}</div>
+  <div class="card"><h2>Last 6 months</h2><div class="trend">${trend}</div></div>
+  <div class="card"><h2>Entries</h2>${ent}</div>
+  <div class="card"><h2>Categories for ${esc(m.name)}</h2><div class="sub" style="margin-bottom:8px">Your own list for this person. Edit a name or monthly budget, then press Enter. Deleting a category moves its entries to Other.</div>${cm}
+    <div class="inline" style="margin-top:8px"><input id="mnc" placeholder="New category" maxlength="24" aria-label="New category name"><button class="btn" type="button" data-mac="1">Add</button></div><div class="msg" id="mcmsg" role="status"></div></div>
+  <div class="card"><h2>Monthly budget</h2><div class="inline"><input id="mbud" type="number" inputmode="decimal" min="0" value="${m.budget||''}" placeholder="No budget set" aria-label="Monthly budget for ${esc(m.name)}"><button class="btn" type="button" data-mbs="1">Save</button></div></div>
+  <div class="card"><button class="btn alt block" type="button" data-mrn="1">Rename ${esc(m.name)}</button><button class="btn danger block" type="button" data-mdelp="1" style="margin-top:6px">Delete ${esc(m.name)} and all entries</button></div>`;
+}
+const mcf=t=>{const e=$('mcmsg');if(e){e.textContent=t;setTimeout(()=>{if(e.textContent===t)e.textContent=''},3500)}};
+function mAddCat(){const m=curM(),n=$('mnc').value.trim();if(!m||!n)return;
+  if(m.cats.some(c=>c.toLowerCase()===n.toLowerCase()))return mcf('That category already exists.');
+  m.cats.push(n);save();renderMem()}
+$('mroot').addEventListener('click',e=>{const t=e.target,m=curM(),q=s=>t.closest(s);let b;
+  if(b=q('[data-open]')){memId=+b.dataset.open;window.scrollTo(0,0);return render()}
+  if(q('[data-memback]')){memId=null;window.scrollTo(0,0);return render()}
+  if(q('[data-addmem]'))return openName('add');
+  if(q('[data-addm]'))return openMEntry();
+  if(b=q('[data-medit]'))return openMEntry(b.dataset.medit);
+  if(b=q('[data-mm]')){ym=b.dataset.mm;return render()}
+  if(!m)return;
+  if(q('[data-mac]'))return mAddCat();
+  if(q('[data-mbs]')){m.budget=Math.max(0,parseFloat($('mbud').value)||0);save();renderMem();return toast(m.budget?'Budget saved':'Budget turned off')}
+  if(q('[data-mrn]'))return openName('ren');
+  if(q('[data-mdelp]')){const i=S.mem.indexOf(m);S.mem.splice(i,1);memId=null;save();render();
+    return toast(m.name+' deleted',()=>{S.mem.splice(Math.min(i,S.mem.length),0,m);save();render()})}
+  if(b=q('[data-mdc]')){const c=b.dataset.mdc;if(m.cats.length<2)return mcf('Keep at least one category.');
+    const to=c==='Other'?m.cats.find(x=>x!==c):'Other';if(!m.cats.includes(to))m.cats.push(to);
+    m.exp.forEach(x=>{if(x.cat===c)x.cat=to});m.cats=m.cats.filter(x=>x!==c);delete m.catBud[c];save();renderMem();mcf('Deleted. Its entries moved to '+to+'.')}
+});
+$('mroot').addEventListener('change',e=>{const t=e.target,m=curM();if(!m)return;
+  if(t.dataset.mbud!==undefined){const v=parseFloat(t.value);if(v>0)m.catBud[t.dataset.mbud]=v;else delete m.catBud[t.dataset.mbud];save();return renderMem()}
+  const o=t.dataset.mren;if(o===undefined)return;const n=t.value.trim();
+  if(!n||n===o){t.value=o;return}
+  if(m.cats.some(c=>c.toLowerCase()===n.toLowerCase())){t.value=o;return mcf('That name is already used.')}
+  m.cats[m.cats.indexOf(o)]=n;m.exp.forEach(x=>{if(x.cat===o)x.cat=n});
+  if(m.catBud[o]){m.catBud[n]=m.catBud[o];delete m.catBud[o]}
+  save();renderMem();mcf('Renamed.')});
+$('mroot').addEventListener('keydown',e=>{if(e.key!=='Enter')return;const t=e.target;
+  if(t.id==='mnc'){e.preventDefault();mAddCat()}else if(t.id==='mbud'){e.preventDefault();t.closest('.card').querySelector('[data-mbs]').click()}
+  else if(t.dataset&&(t.dataset.mren!==undefined||t.dataset.mbud!==undefined)){e.preventDefault();t.blur()}});
+
+/* person name sheet */
+const nflash=t=>{$('nmsg').textContent=t;setTimeout(()=>{if($('nmsg').textContent===t)$('nmsg').textContent=''},3000)};
+function openName(mode){nMode=mode;const m=curM();
+  $('nstitle').textContent=mode==='ren'?'Rename person':'Add person';$('nadd').textContent=mode==='ren'?'Save':'Add person';
+  $('nname').value=mode==='ren'&&m?m.name:'';$('nmsg').textContent='';
+  $('scrim').hidden=false;$('nsheet').hidden=false;document.body.classList.add('lock');$('nname').focus()}
+function closeN(){$('nsheet').hidden=true;$('scrim').hidden=true;document.body.classList.remove('lock')}
+function saveName(){const n=$('nname').value.trim();if(!n)return nflash('Enter a name.');
+  const self=nMode==='ren'?curM():null;
+  if(S.mem.some(x=>x!==self&&x.name.toLowerCase()===n.toLowerCase()))return nflash('That person already exists.');
+  if(self){self.name=n;save();closeN();render();return toast('Renamed')}
+  const m={id:Date.now(),name:n,cats:DEFMC.slice(),catBud:{},budget:0,exp:[]};
+  S.mem.push(m);memId=m.id;save();closeN();window.scrollTo(0,0);render();toast(n+' added')}
+$('nadd').onclick=saveName;$('nname').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();saveName()}};
+$('nsclose').onclick=closeN;$('nsheet').addEventListener('keydown',e=>{if(e.key==='Escape')closeN()});
+
+/* member entry sheet */
+const mflash=t=>{$('mmsg').textContent=t;setTimeout(()=>{if($('mmsg').textContent===t)$('mmsg').textContent=''},3000)};
+function mChips(){const m=curM();if(!m)return;if(!m.cats.includes(mSel))mSel=m.cats[0];
+  $('mchips').innerHTML=m.cats.map(c=>`<button type="button" class="chip${c===mSel?' on':''}" data-c="${esc(c)}" aria-pressed="${c===mSel}"><span class="dot" style="background:${mcol(m,c)}"></span>${esc(c)}</button>`).join('')+'<button type="button" class="chip add" id="mnewbtn">+ New</button>'}
+$('mchips').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.c!==undefined){mSel=b.dataset.c;return mChips()}
+  if(b.id==='mnewbtn'){const r=$('mnewrow');r.hidden=!r.hidden;if(!r.hidden)$('mnewcat').focus()}};
+function mNewCat(){const m=curM(),n=$('mnewcat').value.trim();if(!m||!n)return;
+  if(m.cats.some(c=>c.toLowerCase()===n.toLowerCase()))return mflash('That category already exists.');
+  m.cats.push(n);mSel=n;save();$('mnewcat').value='';$('mnewrow').hidden=true;mChips()}
+$('msavecat').onclick=mNewCat;$('mnewcat').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();mNewCat()}};
+function openMEntry(id){const m=curM();if(!m)return;
+  const e=id?m.exp.find(x=>String(x.id)===String(id)):null;mEditId=e?e.id:null;
+  $('mstitle').textContent=e?'Edit entry':'Add entry';$('madd').textContent=e?'Save changes':'Add entry';$('mdel').hidden=!e;
+  $('mswho').textContent='For '+m.name;$('msym').textContent=S.cur;$('mnewrow').hidden=true;$('mmsg').textContent='';
+  $('mamt').value=e?e.amt:'';$('mdate').value=e?e.date:todayStr();$('mdesc').value=e?(e.desc||''):'';
+  mSel=e?e.cat:(m.cats.includes(mSel)?mSel:m.cats[0]);mChips();
+  $('scrim').hidden=false;$('msheet').hidden=false;document.body.classList.add('lock');$('msheet').scrollTop=0;$('mamt').focus()}
+function closeM(){$('msheet').hidden=true;$('scrim').hidden=true;document.body.classList.remove('lock');mEditId=null}
+function saveMEntry(){const m=curM();if(!m)return;
+  const amt=parseFloat($('mamt').value),date=$('mdate').value;
+  if(!(amt>0))return mflash('Enter an amount greater than 0.');
+  if(!date)return mflash('Pick a date.');
+  if(!mSel||!m.cats.includes(mSel))return mflash('Choose a category.');
+  const desc=$('mdesc').value.trim(),upd=!!mEditId;
+  if(upd)Object.assign(m.exp.find(x=>x.id===mEditId),{amt,date,cat:mSel,desc});else m.exp.push({id:Date.now(),amt,date,cat:mSel,desc});
+  save();closeM();ym=date.slice(0,7);render();toast(upd?'Changes saved':'Entry added')}
+$('madd').onclick=saveMEntry;$('mamt').onkeydown=$('mdesc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();saveMEntry()}};
+$('mdel').onclick=()=>{const m=curM(),x=m&&m.exp.find(y=>y.id===mEditId);if(!x)return;
+  m.exp=m.exp.filter(y=>y.id!==x.id);save();closeM();render();toast('Entry deleted',()=>{m.exp.push(x);save();render()})};
+$('msclose').onclick=closeM;$('msheet').addEventListener('keydown',e=>{if(e.key==='Escape')closeM()});
 
 /* ---------- recurring ---------- */
 function applyRec(){const now=todayStr().slice(0,7);let ch=false;
@@ -1032,7 +1188,7 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-addloan]'))openLoan();
   if(e.target.closest('[data-acct]'))openAcct();
 });
-$('fab').onclick=()=>view==='lend'?openLoan():openSheet();
+$('fab').onclick=()=>view==='lend'?openLoan():view==='mem'?(curM()?openMEntry():openName('add')):openSheet();
 $('setb').onclick=()=>{S.budget=Math.max(0,parseFloat($('budget').value)||0);save();fillBudget();render();checkLimits();toast(S.budget?'Budget saved':'Budget turned off')};
 $('budget').onkeydown=e=>{if(e.key==='Enter')$('setb').click()};
 $('cur').onchange=()=>{S.cur=$('cur').value;save();render()};
