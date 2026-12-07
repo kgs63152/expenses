@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Daily Expense Tracker</title>
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#eef3f1" media="(prefers-color-scheme: light)">
@@ -34,6 +34,7 @@
 
 *,*:before,*:after{box-sizing:border-box}
 [hidden]{display:none!important}
+html,body{overscroll-behavior:none}
 html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 130px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'DM Sans',system-ui,-apple-system,Segoe UI,sans-serif;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
 body.lock{overflow:hidden}
@@ -77,7 +78,7 @@ button{cursor:pointer}
 .ib svg{width:20px;height:20px}
 .pill{border:1px solid var(--line);background:transparent;border-radius:99px;padding:0 12px;height:32px;font-size:13px;font-weight:700;color:var(--accent)}
 
-.wrap{max-width:640px;margin:0 auto;padding:4px 14px calc(150px + env(safe-area-inset-bottom,0px))}
+.wrap{overflow-x:clip;max-width:640px;margin:0 auto;padding:4px 14px calc(150px + env(safe-area-inset-bottom,0px))}
 
 /* hero */
 .hero{background:var(--hero);color:var(--hero-ink);border-radius:var(--r-lg);padding:22px 20px 20px;margin-bottom:12px}
@@ -480,8 +481,6 @@ function fillBudget(){$('budget').value=S.budget||''}
     const i=order.indexOf(view),n=i+(dx<0?1:-1);
     if(i<0||n<0||n>=order.length)return;
     go(order[n]);
-    const el=$('v-'+order[n]);
-    if(el&&el.animate)el.animate([{transform:'translateX('+(dx<0?36:-36)+'px)',opacity:.3},{transform:'none',opacity:1}],{duration:200,easing:'ease-out'});
   },{passive:true});
 })();
 
