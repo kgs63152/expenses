@@ -1655,7 +1655,7 @@ function setupUpload(pre,apply){
   const b=$(pre+'ub'),f=$(pre+'uf'),st=$(pre+'us');
   const say=(t,err)=>{st.textContent=t;st.className='ustat'+(err?' err':'')};
   b.onclick=()=>{f.value='';f.click()};
-  f.onchange=async()=>{const file=f.files&&f.files[0];if(!file)return;
+  const run=async file=>{if(!file)return;
     b.disabled=true;say('Loading reader…');
     try{const rd=await ocr(file,p=>say('Reading screenshot… '+p+'%'));
       const o=parsePay(rd.text,rd.words,rd.amt);
@@ -1663,8 +1663,10 @@ function setupUpload(pre,apply){
       else{apply(o);say(o.amt?'Filled in from screenshot. Please check before saving.':'Filled in, but the amount could not be read. Please type it.',!o.amt)}
     }catch(e){say(e&&e.message==='offline'?'Needs internet the first time to load the reader.':'Could not read this image.',true)}
     b.disabled=false;f.value=''};
+  f.onchange=()=>run(f.files&&f.files[0]);
+  return run;
 }
-setupUpload('e',o=>{
+const applyShared=o=>{
   if(o.type==='inc'||o.type==='exp')setType(o.type);
   if(o.amt)$('amt').value=o.amt;
   if(o.date)$('date').value=o.date;
@@ -1672,7 +1674,9 @@ setupUpload('e',o=>{
   const d=[o.note,o.who].filter(Boolean).join(' - ').slice(0,80);
   if(d)$('desc').value=d;
   const dt=detText(o);if(dt){$('det').value=dt;$('detf').hidden=false}
-});
+  if(o.tx&&S.exp.some(x=>x.det&&x.det.includes(o.tx)))sflash('This payment looks already added.');
+};
+const runE=setupUpload('e',applyShared);
 setupUpload('m',o=>{
   const m=curM();if(!m)return;
   if(o.amt)$('mamt').value=o.amt;
@@ -1682,8 +1686,27 @@ setupUpload('m',o=>{
   if(d)$('mdesc').value=d;
   const dt=detText(o);if(dt){$('mdet').value=dt;$('mdetf').hidden=false}
 });
+/* ---------- payment page shared from a UPI app (Android app only) ---------- */
+async function handleShare(p){
+  openSheet();
+  const via=()=>{if(p.source){const l='Paid via: '+p.source,d=$('det').value;if(!d.includes(l)){$('det').value=d?d+'\n'+l:l;$('detf').hidden=false}}};
+  try{
+    if(p.image){
+      const bin=atob(p.image),u=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      await runE(new File([u],'shared.jpg',{type:'image/jpeg'}));
+    }else if(p.text){
+      const o=parsePay(p.text,[],null);
+      if(o.amt||o.who||o.tx||o.date){applyShared(o);$('eus').textContent='Filled in from shared payment. Please check before saving.';$('eus').className='ustat'}
+      else{$('eus').textContent='Could not read details from the shared text.';$('eus').className='ustat err'}
+    }
+  }catch(e){}
+  via();
+}
+window.onAndroidShare=()=>{try{const j=window.AndroidShare&&AndroidShare.take();if(j)handleShare(JSON.parse(j))}catch(e){}};
 try{window.AndroidUI&&AndroidUI.theme(document.documentElement.dataset.theme||'light')}catch(e){}
 applyRec();fillCats();go('over');checkLimits();loanAlerts();drawAcct();
+window.onAndroidShare();   /* payment shared while the app was closed */
 </script>
 <script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(function(){})</script>
 </body>
