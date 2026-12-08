@@ -1694,7 +1694,7 @@ async function handleShare(p){
     if(p.image){
       const bin=atob(p.image),u=new Uint8Array(bin.length);
       for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-      await runE(new File([u],'shared.jpg',{type:'image/jpeg'}));
+      const mt=p.mime||'image/png';await runE(new File([u],'shared.'+(mt.split('/')[1]||'png').replace('jpeg','jpg'),{type:mt}));
     }else if(p.text){
       const o=parsePay(p.text,[],null);
       if(o.amt||o.who||o.tx||o.date){applyShared(o);$('eus').textContent='Filled in from shared payment. Please check before saving.';$('eus').className='ustat'}
