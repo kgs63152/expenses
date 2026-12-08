@@ -1227,10 +1227,10 @@ function loadTess(){return window.Tesseract?Promise.resolve():new Promise((res,r
 function prepImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
   im.onload=()=>{const W=im.naturalWidth,H=im.naturalHeight,k=Math.min(2,Math.max(0.6,1800/Math.max(W,H)));
     const c=document.createElement('canvas');c.width=Math.round(W*k);c.height=Math.round(H*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
-    const d=x.getImageData(0,0,c.width,c.height),a=d.data;let sum=0;
-    for(let i=0;i<a.length;i+=4){const g=.299*a[i]+.587*a[i+1]+.114*a[i+2];a[i]=a[i+1]=a[i+2]=g;sum+=g}
+    const d=x.getImageData(0,0,c.width,c.height),a=d.data;let sum=0;const sat=new Uint8Array(a.length>>2);
+    for(let i=0;i<a.length;i+=4){sat[i>>2]=(Math.max(a[i],a[i+1],a[i+2])-Math.min(a[i],a[i+1],a[i+2]))>60?1:0;const g=.299*a[i]+.587*a[i+1]+.114*a[i+2];a[i]=a[i+1]=a[i+2]=g;sum+=g}
     if(sum/(a.length/4)<110){for(let i=0;i<a.length;i+=4){a[i]=a[i+1]=a[i+2]=255-a[i]}} /* dark theme screenshots: invert */
-    x.putImageData(d,0,0);URL.revokeObjectURL(u);res(c)};
+    x.putImageData(d,0,0);c._sat=sat;URL.revokeObjectURL(u);res(c)};
   im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('bad'))};im.src=u})}
 function wordsOf(d){if(d.words&&d.words.length)return d.words;
   try{return (d.blocks||[]).flatMap(b=>b.paragraphs.flatMap(p=>p.lines.flatMap(l=>l.words)))}catch(e){return[]}}
@@ -1259,7 +1259,7 @@ function bigCands(ws){
     .sort((a,b)=>(b.bbox.y1-b.bbox.y0)-(a.bbox.y1-a.bbox.y0)).slice(0,3)}
 /* Re-read the biggest number on its own: cut off the rupee sign (a shorter glyph at the start) and any
    tick/icon after it (shorter glyphs at the end), then OCR only the digits. */
-async function readBigAmount(c,words,worker){
+async function readBigAmountOld(c,words,worker){
   const cx=c.getContext('2d');let out=null;
   for(const w of bigCands(words)){
     const b=w.bbox,h=b.y1-b.y0,px=Math.round(h*.3),py=Math.round(h*.2);
@@ -1287,11 +1287,170 @@ async function readBigAmount(c,words,worker){
   }
   try{await worker.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'})}catch(e){}
   return out}
+/* ---------- amount reader (shape based) ----------
+   Apps draw the rupee sign and the green tick in different ways, and OCR guesses them as 2, 3, 7, %, £ or an extra 0.
+   So the amount is found by shape instead: coloured icons are ignored, the rupee sign is recognised by its two top bars,
+   and only the digits after it are read (3 reads, majority wins). */
+function inkRuns(g,s,W,x0,y0,x1,y1,useSat){
+  const w=x1-x0,h=y1-y0,on=new Uint8Array(Math.max(0,w)),out=[];
+  const ink=(x,y)=>{const i=y*W+x;return g[i]<128&&!(useSat&&s[i])};
+  for(let x=0;x<w;x++)for(let y=0;y<h;y++)if(ink(x0+x,y0+y)){on[x]=1;break}
+  let st=-1;
+  for(let x=0;x<=w;x++){
+    if(x<w&&on[x]){if(st<0)st=x}
+    else if(st>=0){let t=h,b=-1;
+      for(let xx=st;xx<x;xx++)for(let y=0;y<h;y++)if(ink(x0+xx,y0+y)){if(y<t)t=y;if(y>b)b=y}
+      out.push({x0:x0+st,x1:x0+x-1,y0:y0+t,y1:y0+b,h:b-t+1,w:x-st});st=-1}}
+  return out}
+function satRatio(s,W,H,r){
+  const e=Math.round(r.h*.3),x0=Math.max(0,r.x0-e),x1=Math.min(W-1,r.x1+e),y0=Math.max(0,r.y0-e),y1=Math.min(H-1,r.y1+e);
+  let n=0,t=0;for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){t++;if(s[y*W+x])n++}
+  return t?n/t:0}
+function isRupeeRun(g,s,W,r,useSat){
+  const w=r.w,h=r.h;if(h<8||w<4)return false;
+  const bars=[];let st=-1;
+  for(let i=0;i<=h;i++){let on=false;
+    if(i<h){let n=0;const y=r.y0+i;for(let x=r.x0;x<=r.x1;x++){const k=y*W+x;if(g[k]<128&&!(useSat&&s[k]))n++}on=n/w>=.7}
+    if(on&&st<0)st=i;if(!on&&st>=0){bars.push([st/h,(i-1)/h]);st=-1}}
+  if(!bars.length||bars[0][0]>.05||bars[bars.length-1][0]>.6)return false;
+  const two=bars.length>=2&&bars[1][0]>=.15&&bars[1][0]<=.5,thick=bars[0][1]-bars[0][0]>=.3;
+  if(!(two||thick))return false;
+  const cols=[];for(let x=r.x0;x<=r.x1;x++){for(let y=r.y0+Math.floor(h*.88);y<=r.y1;y++){const k=y*W+x;if(g[k]<128&&!(useSat&&s[k])){cols.push(x-r.x0);break}}}
+  if(!cols.length)return false;
+  const bot=cols.length/w,cen=cols.reduce((a,b)=>a+b,0)/cols.length/w;
+  return bot<=.7&&cen>=.45}
+/* shrunken screenshots can glue the rupee sign to the first digit (or two digits together): cut such wide runs at the thinnest column */
+function splitWide(g,s,W,R,mh,useSat){
+  const ws=R.filter(r=>r.h>=.6*mh&&r.w<=.95*mh).map(r=>r.w).sort((p,q)=>p-q),dw=ws.length?ws[ws.length>>1]:.72*mh,out=[];
+  for(const r of R){
+    if(!(r.h>=.6*mh&&r.w>1.4*dw)){out.push(r);continue}
+    const n=Math.max(2,Math.round(r.w/dw)),cuts=[r.x0];
+    for(let i=1;i<n;i++){const ideal=r.x0+i*r.w/n;let bx=Math.round(ideal),bv=1e9;
+      for(let x=Math.round(ideal-.3*dw);x<=Math.round(ideal+.3*dw);x++){if(x<=cuts[cuts.length-1]+2||x>=r.x1-2)continue;
+        let v=0;for(let y=r.y0;y<=r.y1;y++){const k=y*W+x;if(g[k]<128&&!(useSat&&s[k]))v++}
+        if(v<bv||(v===bv&&Math.abs(x-ideal)<Math.abs(bx-ideal))){bv=v;bx=x}}
+      cuts.push(bx)}
+    cuts.push(r.x1+1);
+    for(let i=0;i<cuts.length-1;i++){const sub=inkRuns(g,s,W,cuts[i],r.y0,cuts[i+1]-(i<cuts.length-2?1:0),r.y1+1,useSat);
+      if(sub.length)out.push({x0:Math.min(...sub.map(q=>q.x0)),x1:Math.max(...sub.map(q=>q.x1)),y0:Math.min(...sub.map(q=>q.y0)),y1:Math.max(...sub.map(q=>q.y1)),get h(){return this.y1-this.y0+1},get w(){return this.x1-this.x0+1}})}}
+  return out}
+/* OCR boxes are sometimes too tall and pick up the text line above/below: keep only the main band of rows under the word */
+function mainBand(g,s,W,x0,y0,x1,y1,b,h,useSat){
+  const n=y1-y0,prof=new Uint16Array(n),xa=Math.max(x0,b.x0),xb=Math.min(x1,b.x1);
+  for(let y=0;y<n;y++){let c=0;for(let x=xa;x<xb;x++){const i=(y0+y)*W+x;if(g[i]<128&&!(useSat&&s[i]))c++}prof[y]=c}
+  const GAP=Math.max(2,Math.round(.15*h)),segs=[];let st=-1,last=-1,gap=0;
+  for(let i=0;i<n;i++){if(prof[i]>0){if(st<0)st=i;last=i;gap=0}else if(st>=0&&++gap>=GAP){segs.push([st,last]);st=-1}}
+  if(st>=0)segs.push([st,last]);
+  if(segs.length<2)return [y0,y1];
+  let best=segs[0],bs=-1;for(const sg of segs){let t=0;for(let i=sg[0];i<=sg[1];i++)t+=prof[i];if(t>bs){bs=t;best=sg}}
+  return [y0+best[0],y0+best[1]+1]}
+/* find the number inside one OCR word box: where the rupee sign is, and which runs are the digits */
+function amountAt(g,s,W,H,b,useSat){
+  const h=b.y1-b.y0;if(h<8)return null;
+  const X0=Math.max(0,Math.round(b.x0-1.6*h)),X1=Math.min(W,Math.round(b.x1+1*h)),Y0=Math.max(0,Math.round(b.y0-.25*h)),Y1=Math.min(H,Math.round(b.y1+.25*h));
+  if(X1-X0<8||Y1-Y0<8)return null;
+  const [by0,by1]=mainBand(g,s,W,X0,Y0,X1,Y1,b,h,useSat);
+  let R=inkRuns(g,s,W,X0,by0,X1,by1,useSat);
+  if(useSat)R=R.filter(r=>satRatio(s,W,H,r)<.25);          /* drop green tick / coloured badges */
+  const inW=R.filter(r=>{const c=(r.x0+r.x1)/2;return c>=b.x0-.1*h&&c<=b.x1+.1*h&&r.h>=.4*h});
+  if(!inW.length)return null;
+  const mx=Math.max(...inW.map(r=>r.h)),hs=inW.filter(r=>r.h>=.6*mx).map(r=>r.h).sort((p,q)=>p-q),mh=hs[hs.length>>1];
+  R=splitWide(g,s,W,R,mh,useSat);
+  const isBig=r=>r.h>=.6*mh;
+  const si=R.findIndex(r=>isBig(r)&&(r.x0+r.x1)/2>=b.x0-.1*h);if(si<0)return null;
+  let from=si,rupee=false;
+  if(isRupeeRun(g,s,W,R[si],useSat)){rupee=true;from=si+1}
+  else{let pi=-1;for(let i=si-1;i>=0;i--)if(isBig(R[i])){pi=i;break}
+    if(pi>=0&&R[si].x0-R[pi].x1<=mh&&isRupeeRun(g,s,W,R[pi],useSat))rupee=true}
+  if(from>=R.length)return null;
+  const chain=[R[from]];
+  for(let i=from+1;i<R.length;i++){if(R[i].x0-chain[chain.length-1].x1>.9*mh)break;chain.push(R[i])}
+  while(chain.length&&!isBig(chain[chain.length-1]))chain.pop();
+  const count=chain.filter(isBig).length;if(!count)return null;
+  return {rupee,count,mh,chain,x0:chain[0].x0,x1:chain[chain.length-1].x1,y0:Math.min(...chain.map(r=>r.y0)),y1:Math.max(...chain.map(r=>r.y1)),word:b}}
+function scaleGray(a,w,h,k){
+  const nw=Math.max(1,Math.round(w*k)),nh=Math.max(1,Math.round(h*k)),o=new Uint8ClampedArray(nw*nh);
+  for(let y=0;y<nh;y++){const sy=Math.min(h-1,Math.max(0,(y+.5)/k-.5)),y0=Math.floor(sy),y1=Math.min(h-1,y0+1),fy=sy-y0;
+    for(let x=0;x<nw;x++){const sx=Math.min(w-1,Math.max(0,(x+.5)/k-.5)),x0=Math.floor(sx),x1=Math.min(w-1,x0+1),fx=sx-x0;
+      o[y*nw+x]=(a[y0*w+x0]*(1-fx)+a[y0*w+x1]*fx)*(1-fy)+(a[y1*w+x0]*(1-fx)+a[y1*w+x1]*fx)*fy}}
+  return {w:nw,h:nh,data:o}}
+function cropGray(g,s,W,H,a,k){
+  const py=Math.round(a.mh*.15),x0=Math.max(0,a.x0-4),x1=Math.min(W,a.x1+5),y0=Math.max(0,a.y0-py),y1=Math.min(H,a.y1+py),w=x1-x0,h=y1-y0,d=new Uint8ClampedArray(w*h).fill(255);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const ax=x0+x,i=(y0+y)*W+ax;
+    if(!s[i]&&a.chain.some(r=>ax>=r.x0-2&&ax<=r.x1+2))d[y*w+x]=g[i]}
+  const sc=scaleGray(d,w,h,k),bd=Math.round(a.mh*k*.5),W2=sc.w+2*bd,H2=sc.h+2*bd,o=new Uint8ClampedArray(W2*H2).fill(255);
+  for(let y=0;y<sc.h;y++)for(let x=0;x<sc.w;x++)o[(y+bd)*W2+x+bd]=sc.data[y*sc.w+x];
+  return {w:W2,h:H2,data:o}}
+/*BROWSER-RECOG*/
+async function recogGray(worker,img,psm){
+  const c=document.createElement('canvas');c.width=img.w;c.height=img.h;const x=c.getContext('2d'),id=x.createImageData(img.w,img.h);
+  for(let i=0;i<img.data.length;i++){id.data[i*4]=id.data[i*4+1]=id.data[i*4+2]=img.data[i];id.data[i*4+3]=255}
+  x.putImageData(id,0,0);
+  await worker.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:'0123456789,.'});
+  return (await worker.recognize(c)).data.text}
+async function recogText(worker,img,psm){
+  const c=document.createElement('canvas');c.width=img.w;c.height=img.h;const x=c.getContext('2d'),id=x.createImageData(img.w,img.h);
+  for(let i=0;i<img.data.length;i++){id.data[i*4]=id.data[i*4+1]=id.data[i*4+2]=img.data[i];id.data[i*4+3]=255}
+  x.putImageData(id,0,0);
+  await worker.setParameters({tessedit_pageseg_mode:String(psm),tessedit_char_whitelist:''});
+  return (await worker.recognize(c)).data.text}
+/*END-BROWSER-RECOG*/
+/* coloured header bars at the top (white text on green) are often skipped by OCR: read them again, inverted */
+async function bandText(c,worker){
+  const W=c.width,H=c.height,id=c.getContext('2d').getImageData(0,0,W,H).data,lim=Math.round(H*.25),m=new Float32Array(lim);
+  const rm=y=>{let t=0;for(let x=0;x<W;x+=4)t+=id[(y*W+x)*4];return t/Math.ceil(W/4)};
+  for(let y=0;y<lim;y++)m[y]=rm(y);
+  const body=[];for(let y=0;y<H;y+=8)body.push(rm(y));body.sort((a,b)=>a-b);const thr=body[body.length>>1]-35;   /* band = clearly darker than the page */
+  let out='',y=0;
+  while(y<lim){
+    if(m[y]<thr){let y1=y;while(y1<lim&&m[y1]<thr)y1++;
+      if(y1-y>=40){const w=W,h=y1-y,d=new Uint8ClampedArray(w*h);
+        for(let yy=0;yy<h;yy++)for(let x=0;x<W;x++)d[yy*w+x]=255-id[((y+yy)*W+x)*4];
+        const sc=scaleGray(d,w,h,1.5);out+='\n'+await recogText(worker,sc,6)}
+      y=y1}
+    else y++}
+  return out}
+
+async function readDigits(g,s,W,H,a,worker){
+  const base=Math.min(3,Math.max(.6,70/a.mh)),reads=[];
+  for(const [k,psm] of [[1,7],[1,8],[1.4,13]]){
+    try{const t=(await recogGray(worker,cropGray(g,s,W,H,a,base*k),psm)).replace(/[^\d,.]/g,'').replace(/^[.,]+|[.,]+$/g,'');
+      if(/^(\d{1,3}(?:,\d{2,3})+|\d{1,9})(\.\d{1,2})?$/.test(t))reads.push(t)}catch(e){}}
+  if(!reads.length)return null;
+  const nd=t=>t.replace(/\D/g,'').length,score=t=>reads.filter(r=>r===t).length*10-Math.abs(nd(t)-a.count)*25-(nd(t)>a.count?5:0);
+  let best=reads[0];for(const t of reads)if(score(t)>score(best))best=t;
+  const v=parseFloat(best.replace(/,/g,''));return v>0?v:null}
+const BADLINE=/lakh|crore|\bloan\b|credit|cashback|reward|balance|get up|offer|coins?\b|\bwon\b/i;
+async function readAmountShape(c,words,worker){
+  const W=c.width,H=c.height,id=c.getContext('2d').getImageData(0,0,W,H).data,g=new Uint8ClampedArray(W*H);
+  for(let i=0;i<g.length;i++)g[i]=id[i*4];
+  const s=c._sat||new Uint8Array(W*H);
+  const ws=(words||[]).filter(w=>w&&w.text&&w.bbox&&/\d/.test(w.text)&&!/[@:]/.test(w.text)&&(w.text.match(/[A-Za-z]/g)||[]).length<=2&&w.text.replace(/\D/g,'').length<=10);
+  const cands=[];
+  for(const w of ws){
+    const hh=w.bbox.y1-w.bbox.y0,cy=(w.bbox.y0+w.bbox.y1)/2;
+    const line=(words||[]).filter(v=>v&&v.bbox&&v.text&&Math.abs((v.bbox.y0+v.bbox.y1)/2-cy)<hh*.7).sort((p,q)=>p.bbox.x0-q.bbox.x0).map(v=>v.text).join(' ');
+    if(BADLINE.test(line))continue;
+    let a=amountAt(g,s,W,H,w.bbox,true)||amountAt(g,s,W,H,w.bbox,false);
+    if(a)cands.push(a)}
+  const rup=cands.filter(a=>a.rupee).sort((p,q)=>q.mh-p.mh);
+  for(const a of rup.slice(0,3)){const v=await readDigits(g,s,W,H,a,worker);if(v)return v}
+  /* no rupee sign found: fall back to the biggest number */
+  const big=cands.filter(a=>a.mh>=1.3*(()=>{const h=(words||[]).filter(w=>w&&w.bbox).map(w=>w.bbox.y1-w.bbox.y0).sort((p,q)=>p-q);return h[h.length>>1]||1})()).sort((p,q)=>q.mh-p.mh);
+  for(const a of big.slice(0,2)){const v=await readDigits(g,s,W,H,a,worker);if(v)return v}
+  return null}
+async function readBigAmount(c,words,worker){
+  let v=null;try{v=await readAmountShape(c,words,worker)}catch(e){}
+  if(v===null)v=await readBigAmountOld(c,words,worker);
+  try{await worker.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'})}catch(e){}
+  return v}
 async function ocr(file,prog){await loadTess();const c=await prepImg(file);
   const w=await Tesseract.createWorker('eng',1,{logger:m=>{if(m.status==='recognizing text')prog(Math.round(m.progress*100))}});
   try{
     const r=await w.recognize(c);let words=wordsOf(r.data),text=r.data.text,amt=null;
     try{amt=await readBigAmount(c,words,w)}catch(e){}
+    try{text+='\n'+await bandText(c,w)}catch(e){}
+    try{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:'3'})}catch(e){}
     if(amt===null&&pickAmount(words)===null){   /* second pass: sparse text mode finds big lone numbers */
       try{await w.setParameters({tessedit_pageseg_mode:'11'});
         const r2=await w.recognize(c);words=words.concat(wordsOf(r2.data));text+='\n'+r2.data.text}catch(e){}}
@@ -1301,7 +1460,7 @@ function parsePay(text,words,bigAmt){
   const L=text.split(/\r?\n/).map(l=>l.replace(/[|]/g,' ').replace(/\s+/g,' ').trim()).filter(Boolean);
   const out={type:'exp'},used=new Set();
   const T=L.join('\n');
-  if(/\b(received from|money received|credited to|you received|payment received)\b/i.test(T)&&!/\bpaid to\b/i.test(T))out.type='inc';
+  if(/\b(received from|money received|credited to|you received|payment received|paid to you)\b/i.test(T)&&!/\bpaid to\b/i.test(T.replace(/paid to you/ig,'')))out.type='inc';
   /* amount: the biggest number on the screen first, then currency-symbol patterns */
   let amt=null,ai=-1;
   const pa=(bigAmt>0)?bigAmt:pickAmount(words);
@@ -1322,10 +1481,22 @@ function parsePay(text,words,bigAmt){
     const mo=MON[m[1].toLowerCase()];if(mo&&ok(+m[3],mo,+m[2])){date=m[3]+'-'+pad(mo)+'-'+pad(+m[2]);break}}
   if(!date){const iso=T.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);if(iso&&ok(+iso[1],+iso[2],+iso[3]))date=iso[0]}
   if(!date){const sl=T.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})\b/);if(sl&&ok(+sl[3],+sl[2],+sl[1]))date=sl[3]+'-'+pad(+sl[2])+'-'+pad(+sl[1])}
+  if(!date){   /* no year on screen (e.g. super.money: "July 8 at 1:47 AM"): use the year from "July '26", else this year */
+    const ty=todayStr();
+    for(const m of T.matchAll(/\b([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b(?!\s*[:\d])/g)){
+      const mo=MON[m[1].toLowerCase()];if(!mo||!ok(2000,mo,+m[2]))continue;
+      const yy=T.match(new RegExp(m[1]+"[a-z]*\\s*['’‘`]\\s*(\\d{2})\\b",'i'));
+      let y=yy?2000+ +yy[1]:+ty.slice(0,4);let d=y+'-'+pad(mo)+'-'+pad(+m[2]);
+      if(!yy&&d>ty)d=(y-1)+'-'+pad(mo)+'-'+pad(+m[2]);
+      date=d;break}}
   if(date&&date>todayStr())date=null;
   if(date)out.date=date;
-  const tm=T.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp]\.?[Mm]\.?)?/);
-  if(tm){time=tm[1]+':'+tm[2]+(tm[3]?' '+tm[3].replace(/\./g,'').toUpperCase():'')}
+  /* time: the one next to the date, never the phone's status-bar clock */
+  const tf=s=>{const m=s.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp]\.?[Mm]\.?)?/);return m?m[1]+':'+m[2]+(m[3]?' '+m[3].replace(/\./g,'').toUpperCase():''):''};
+  const dli=L.findIndex((l,i)=>i>0&&/\d{1,2}:\d{2}/.test(l)&&(/\b\d{4}\b/.test(l)||/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/i.test(l)));
+  if(dli>=0)time=tf(L[dli]);
+  if(!time){const j=L.findIndex((l,i)=>i>0&&/\d{1,2}:\d{2}\s*[AaPp]\.?[Mm]/.test(l));if(j>=0)time=tf(L[j])}
+  if(!time){const j=L.findIndex((l,i)=>i>0&&/\b\d{1,2}:\d{2}\b/.test(l)&&!/%/.test(l));if(j>=0)time=tf(L[j])}
   L.forEach((l,i)=>{if(/\d{1,2}:\d{2}/.test(l)&&/\d{4}/.test(l))used.add(i)});
   /* upi txn id */
   let tx='';
@@ -1350,10 +1521,10 @@ function parsePay(text,words,bigAmt){
   /* bank */
   let bank='';
   for(let i=0;i<L.length&&!bank;i++){
-    if(/^(debited from|paid from|from account|from|bank account|credited to)\s*:?$/i.test(L[i])&&L[i+1]&&L[i+1].length<60&&/[A-Za-z]/.test(L[i+1])&&!/@/.test(L[i+1])&&/bank|hdfc|icici|sbi|axis|kotak|canara|baroda|pnb|idfc|yes|indusind|federal|union|\d{4}/i.test(L[i+1])){
+    if(/^(debited from|paid from|from account|from|bank account|credited to)\s*:?$/i.test(L[i])&&L[i+1]&&L[i+1].length<60&&/[A-Za-z]/.test(L[i+1])&&!/@/.test(L[i+1])&&/bank(?!ing)|hdfc|icici|sbi|axis|kotak|canara|baroda|pnb|idfc|yes|indusind|federal|union|\d{4}/i.test(L[i+1])){
       bank=L[i+1].replace(/[^\w\s\-–.&()]/g,'').trim();used.add(i+1)}}
   for(let i=0;i<L.length&&!bank;i++){
-    if(/(bank|hdfc|icici|sbi|axis|kotak|canara|baroda|pnb|idfc|yes\s*bank|indusind|federal|paytm\s*payments|union|post\s*payments)/i.test(L[i])&&!/check balance|debited from$|credited to$|upi\s*id/i.test(L[i])&&L[i].length<60){
+    if(/(bank(?!ing)|hdfc|icici|sbi|axis|kotak|canara|baroda|pnb|idfc|yes\s*bank|indusind|federal|paytm\s*payments|union|post\s*payments)/i.test(L[i])&&!/check balance|debited from$|credited to$|upi\s*id/i.test(L[i])&&L[i].length<60){
       bank=L[i].replace(/^(?:debited from|credited to|from|to)\s*[:\-]?\s*/i,'').replace(/[^\w\s\-–.&()]/g,'').trim();used.add(i);break}}
   /* note: what for */
   let note='';
@@ -1362,16 +1533,24 @@ function parsePay(text,words,bigAmt){
   if(!note&&ai>=0){
     for(let i=ai+1;i<Math.min(L.length,ai+4);i++){const l=L[i];
       if(used.has(i))continue;
-      if(l.length>=2&&l.length<=40&&!/@|\d{4}|bank|upi|success|split|pay|share|check|view|debited|coin|won|help|paid|navi|google|phonepe|paytm/i.test(l)&&/[A-Za-z]/.test(l)){note=l;break}}}
+      if(l.length>=3&&l.length<=40&&/[A-Za-z]{3}/.test(l)&&!/@|\d{4}|bank|upi|success|split|pay|share|check|view|debited|coin|won|help|paid|navi|google|phonepe|paytm|complet|receiv|rupees|only$|transfer|details|history|money|credited|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b[ap]m\b|:\d\d/i.test(l)&&/[A-Za-z]/.test(l)){note=l;break}}}
   note=note.replace(/[^\w\s&',.\-/()]/g,'').trim();
+  note=note.replace(/\s+\S{1,2}\)?$/,m=>/\s/.test(note.trim())&&note.trim().split(' ').length>1?'':m).replace(/[()]+$/,'').trim();
   if(to)to=to.replace(/[^\w\s.&'\-]/g,'').trim();
   if(out.type==='inc'&&!from&&to){from=to;to=''}
   if(ai>0&&out.type==='exp'){
     const fi=L.findIndex(l=>/^from\s+\S/i.test(l)),ti=L.findIndex(l=>/^(?:paid\s+to|sent\s+to|to)\s+\S/i.test(l));
     if(fi>=0&&fi<ai&&(ti<0||ti>ai)){out.type='inc';if(!from&&to)from=to}}
   if(out.type==='inc'){const i2=L.findIndex(l=>/^from\s+\S/i.test(l));if(i2>=0)from=L[i2].replace(/^from\s*[:\-]?\s*/i,'')}
-  const tidy=n=>(n||'').replace(/\s*\(.*$/,'').replace(/[^\w\s.&'\-]/g,'').replace(/\s{2,}/g,' ').trim();
+  const tidy=n=>{let s=(n||'').replace(/\s*\(.*$/,'').replace(/[^\w\s.&'\-]/g,'').replace(/\s{2,}/g,' ').trim();
+    s=s.replace(/\s+view\s*history$/i,'').replace(/(\s+[\d,]+)+$/,'');
+    let t=s.split(' ');   /* icon / avatar noise after the name: "rw J", "O", "7" */
+    while(t.length>2&&(/^[a-z]{1,2}$/.test(t[t.length-1])||/^[OoIl|0-9]$/.test(t[t.length-1])||(/^[A-Z]$/.test(t[t.length-1])&&/^[a-z]{1,2}$/.test(t[t.length-2]))))t.pop();
+    return t.join(' ')};
   from=tidy(from);to=tidy(to);
+  const masked=n=>/^[xX*•.\d]{4,}/.test(n||'')||/\d{3,}/.test(n||'');   /* only a masked UPI id, no name: take the name printed above the id */
+  if(from&&masked(from)){const k=L.findIndex(l=>/@/.test(l));if(k>0&&/^[A-Za-z][A-Za-z .'-]{2,30}$/.test(L[k-1])&&!/help|done|pay|share|received/i.test(L[k-1]))from=tidy(L[k-1]);
+    else from=ids.find(x=>/\d{3,}/.test(x))||''}
   const who=out.type==='inc'?from:to;
   out.who=who;out.note=note;out.bank=bank;out.tx=tx;out.time=time;out.uid=((out.type==='inc'&&ids[1])?ids[1]:(ids[0]||'')).replace(/^[e•*·.]{2,}/i,'').replace(/^\d?e{2,}(?=\d)/i,'');out.from=from;out.to=to;
   /* category guess */
