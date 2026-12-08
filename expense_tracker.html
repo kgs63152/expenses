@@ -761,8 +761,19 @@ function loanAlerts(){
 const saveA=()=>{try{localStorage.setItem(AK,JSON.stringify(A))}catch(e){}};
 const curAcc=()=>A.list.find(a=>a.id===A.active)||null;
 const tokens={},pend={};
-const gErr=()=>!GOOGLE_CLIENT_ID?'setup':!location.protocol.startsWith('http')?'proto':!(window.google&&google.accounts&&google.accounts.oauth2)?'lib':'';
+const gErr=()=>!GOOGLE_CLIENT_ID?'setup':!location.protocol.startsWith('http')?'proto':!(window.AndroidAuth||(window.google&&google.accounts&&google.accounts.oauth2))?'lib':'';
+/* Android app: Google blocks its sign-in popup inside an app WebView, so the app opens the sign-in in the
+   phone's browser (Custom Tab) and hands the token back through window.onAndroidToken. */
+window.onAndroidToken=(tok,exp,st,err)=>{const a=window.__auth;if(!a||a.st!==st)return;window.__auth=null;
+  err||!tok?a.rej(new Error(err||'popup_closed')):a.res({access_token:tok,expires_in:+exp||3600})};
 function getToken(hint,prompt){
+  if(window.AndroidAuth){
+    return new Promise((res,rej)=>{
+      const st=Math.random().toString(36).slice(2)+Date.now().toString(36);
+      window.__auth={st,res,rej};
+      setTimeout(()=>{if(window.__auth&&window.__auth.st===st){window.__auth=null;rej(new Error('popup_closed'))}},300000);
+      try{AndroidAuth.signIn(GOOGLE_CLIENT_ID,SCOPES,hint||'',prompt||'',st)}
+      catch(e){window.__auth=null;rej(new Error('popup_closed'))}})}
   return new Promise((res,rej)=>{
     const g=gErr();if(g)return rej(new Error(g));
     const tc=google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:SCOPES,

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signing in…</title>
+<style>
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;
+       font:16px/1.5 system-ui,sans-serif;background:#0a1513;color:#e6f0ed;text-align:center;padding:24px;box-sizing:border-box}
+  a.b{display:inline-block;margin-top:18px;background:#2dd4bf;color:#052420;text-decoration:none;font-weight:700;
+      padding:14px 28px;border-radius:14px}
+  p{margin:6px 0;opacity:.85}
+</style>
+</head>
+<body>
+<h2 id="t">Signing you in…</h2>
+<p id="m">Returning to Expense Tracker.</p>
+<a class="b" id="go" href="#">Open Expense Tracker</a>
+<script>
+(function(){
+  var h=new URLSearchParams(location.hash.replace(/^#/,'')),q=new URLSearchParams(location.search),p=new URLSearchParams();
+  ['access_token','expires_in','state','error'].forEach(function(k){var v=h.get(k)||q.get(k);if(v)p.set(k,v)});
+  var link='intent://auth?'+p.toString()+'#Intent;scheme=expensetracker;package=com.kgs.expenses;end';
+  document.getElementById('go').href=link;
+  if(p.get('error')){document.getElementById('t').textContent='Sign-in was not completed';
+    document.getElementById('m').textContent='Tap the button to go back to the app.'}
+  else if(!p.get('access_token')){document.getElementById('t').textContent='Nothing to sign in';
+    document.getElementById('m').textContent='Please start from the Expense Tracker app.';
+    document.getElementById('go').style.display='none';return}
+  setTimeout(function(){location.replace(link)},400);
+})();
+</script>
+</body>
+</html>
