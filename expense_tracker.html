@@ -1761,6 +1761,7 @@ function parsePay(text,words,bigAmt){
   {const top=L.slice(0,Math.max(8,Math.ceil(L.length*.45)));
     const fi0=top.findIndex(l=>/^from\b(?!\s*:)/i.test(l)),ti0=top.findIndex(l=>/^(?:paid\s+to|sent\s+to|to)\b(?!\s*:)/i.test(l)&&!/paid to you/i.test(l));
     if(fi0>=0&&(ti0<0||fi0<ti0))out.type='inc';else if(ti0>=0&&(fi0<0||ti0<fi0))out.type='exp'}
+  if(/paid to you|\bpay back\b/i.test(T))out.type='inc';
   /* amount: the biggest number on the screen first, then currency-symbol patterns */
   let amt=null,ai=-1;
   const pa=(bigAmt>0)?bigAmt:pickAmount(words);
@@ -1860,7 +1861,8 @@ function parsePay(text,words,bigAmt){
   if(out.type==='inc'){const i2=L.findIndex(l=>/^from\s+\S/i.test(l));if(i2>=0)from=L[i2].replace(/^from\s*[:\-]?\s*/i,'')}
   if(/powered by|transfer details|phonepe|^upi$/i.test(from))from='';if(/powered by|transfer details|phonepe|^upi$/i.test(to))to='';
   const tidy=n=>{let s=(n||'').replace(/\s*\(.*$/,'').replace(/\s+[^\w\s]?\s?\d[\d,]*(?:\.\d{1,2})?\s*$/,'').replace(/[^\w\s.&'\-]/g,'').replace(/\s{2,}/g,' ').trim();
-    {const tk=s.split(' ');   /* avatar initials printed before the name: "NF Naseem Fathima", "ZH Zikra Medical Hall", "J JAR" */
+    {const tk=s.split(' ');
+     if(tk.length>=4&&/^[A-Z][a-z]$/.test(tk[0])&&!/^(Mr|Ms|Dr|Md|Sk)$/.test(tk[0])&&tk.slice(1).every(t=>t===t.toUpperCase()))tk.shift();s=tk.join(' ');   /* avatar initials printed before the name: "NF Naseem Fathima", "ZH Zikra Medical Hall", "J JAR" */
      if(tk.length>=2&&/^[A-Za-z]{1,2}$/.test(tk[0])){const rest=tk.slice(1),a=rest[0][0].toLowerCase(),z=rest[rest.length-1][0].toLowerCase(),f=tk[0].toLowerCase();
        if(f.length===1?f===a:(f===a+z||(rest.length===1&&f===a+(rest[0][1]||'').toLowerCase())))s=rest.join(' ')}}
     s=s.replace(/\s+view\s*history$/i,'').replace(/(\s+[\d,]+)+$/,'');
@@ -1879,6 +1881,7 @@ function parsePay(text,words,bigAmt){
   if(!who&&ai>0){const UI=/help|done|back|again|repeat|recharge|payment|success|view|share|complet|receiv|check|balance|transaction|\bpaid\b|\bsent\b|split|amount|upi|bank|screenshot|cashback|earned|message/i;
     for(let k=ai-1;k>=Math.max(0,ai-6);k--){const l=L[k];if(/@|\d{3,}|[:%]/.test(l)||UI.test(l))continue;
       const t=tidy(l);if(/^[A-Za-z][A-Za-z0-9 .&'\-]{2,40}$/.test(t)&&!/powered|transfer details|phonepe|\bupi\b|lipid/i.test(t)&&(t.match(/[A-Za-z]/g)||[]).length>=3){who=t;break}}}
+  if(who&&bigAmt){const ad=String(bigAmt).replace(/\D/g,'');who=who.replace(/\s+\S*?\d[\d,.]*$/,m=>{const d=m.replace(/\D/g,'');return d&&(d===ad||ad.endsWith(d))?'':m}).trim()}
   out.who=who;out.note=note;out.bank=bank;out.tx=tx;out.time=time;out.uid=((out.type==='inc'&&ids[1])?ids[1]:(ids[0]||'')).replace(/^[e•*·.]{2,}/i,'').replace(/^\d?e{2,}(?=\d)/i,'');out.from=from;out.to=to;
   /* category guess */
   const hay=(note+' '+who).toLowerCase(),CM=[
@@ -1907,7 +1910,7 @@ function setupUpload(pre,apply){
     try{const rd=await ocr(file,p=>say('Reading screenshot… '+p+'%'));
       const o=parsePay(rd.text,rd.words,rd.amt);
       if(!o.amt&&!o.who&&!o.tx&&!o.date){say('Could not read details from this image. Try a clearer screenshot.',true)}
-      else{apply(o);say(o.amt?(rd.note||'Filled in from screenshot.')+' Check the rest before saving.':'Filled in, but the amount could not be read. Please type it.',!o.amt||rd.warn)}
+      else{apply(o);say(o.amt?(rd.note||'Filled in from screenshot.')+' Check the rest before saving. ('+(window.APP_BUILD||'?')+')':'Filled in, but the amount could not be read. Please type it. ('+(window.APP_BUILD||'?')+')',!o.amt||rd.warn)}
     }catch(e){say(e&&e.message==='offline'?'Needs internet the first time to load the reader.':'Could not read this image.',true)}
     b.disabled=false;f.value=''};
   f.onchange=()=>run(f.files&&f.files[0]);
@@ -1956,6 +1959,12 @@ try{window.AndroidUI&&AndroidUI.theme(document.documentElement.dataset.theme||'l
 applyRec();fillCats();go('over');checkLimits();loanAlerts();drawAcct();
 window.onAndroidShare();   /* payment shared while the app was closed */
 </script>
-<script>if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(function(){})</script>
+<script>window.APP_BUILD='v1.5';
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){navigator.serviceWorker.register('sw.js').catch(function(){});
+  /* if the server has a newer page than the one running, drop old caches once and reload (your saved entries are not touched) */
+  fetch(location.href.split('#')[0].split('?')[0]+'?nocache='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){
+    var m=t.match(/APP_BUILD='([^']+)'/);
+    if(m&&m[1]!==window.APP_BUILD&&!sessionStorage.getItem('et_reload')){sessionStorage.setItem('et_reload','1');
+      (async function(){try{for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())await caches.delete(k)}catch(e){}location.reload()})()}}).catch(function(){})}</script>
 </body>
 </html>
